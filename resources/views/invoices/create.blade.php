@@ -1,0 +1,275 @@
+@extends('layouts.app')
+
+@section('header')
+    <h2 class="font-semibold text-xl text-neutral-800 leading-tight">
+        <i class="fas fa-file-invoice-dollar ml-2"></i>
+        {{ __('إنشاء فاتورة جديدة') }}
+    </h2>
+@endsection
+
+@section('content')
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div class="card" data-aos="fade-up">
+        <div class="flex items-center justify-between mb-6">
+            <h1 class="text-2xl font-bold text-neutral-900 flex items-center gap-3">
+                <i class="fas fa-file-invoice-dollar text-primary-500"></i>
+                إنشاء فاتورة جديدة
+            </h1>
+            <a href="{{ route('invoices.index') }}" class="btn-secondary-outline">
+                <i class="fas fa-list ml-2"></i>
+                قائمة الفواتير
+            </a>
+        </div>
+
+        <form method="POST" action="{{ route('invoices.store') }}" id="invoiceForm">
+            @csrf
+
+            <!-- Invoice Details -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                <div>
+                    <label class="form-label">رقم الفاتورة:</label>
+                    <input type="text" class="form-input bg-neutral-100" value="تلقائي" readonly>
+                </div>
+
+                <div>
+                    <label for="invoice_date" class="form-label">التاريخ:</label>
+                    <input type="date" class="form-input" name="invoice_date" id="invoice_date" value="{{ old('invoice_date', date('Y-m-d')) }}" required>
+                    @error('invoice_date')
+                        <p class="text-error-500 text-xs mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="customer_id" class="form-label">العميل:</label>
+                    <select class="form-select select2" name="customer_id" id="customer_id" required>
+                        <option value="">-- اختر عميل --</option>
+                        @foreach($customers as $customer)
+                            <option value="{{ $customer->id }}" data-balance="{{ $customer->balance }}" {{ old('customer_id') == $customer->id ? 'selected' : (request('customer_id') == $customer->id ? 'selected' : '') }}>
+                                {{ $customer->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('customer_id')
+                        <p class="text-error-500 text-xs mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label class="form-label">الرصيد الحالي للعميل:</label>
+                    <input type="text" class="form-input bg-primary-50 font-bold text-primary-700 border-primary-200" name="previous_balance" id="previous_balance" readonly>
+                </div>
+            </div>
+
+            <!-- Products Table -->
+            <div class="mb-8">
+                <h3 class="text-xl font-bold text-neutral-900 mb-4 flex items-center gap-2">
+                    <i class="fas fa-boxes text-primary-500"></i>
+                    تفاصيل الأصناف
+                </h3>
+                <div class="overflow-x-auto card p-0">
+                    <table class="min-w-full divide-y divide-neutral-200" id="invoice_items">
+                        <thead class="bg-neutral-50">
+                            <tr>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-neutral-500 uppercase tracking-wider">مسلسل</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-neutral-500 uppercase tracking-wider">اسم المنتج</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-neutral-500 uppercase tracking-wider">السعر</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-neutral-500 uppercase tracking-wider">الكمية</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-neutral-500 uppercase tracking-wider">الوحدة</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-neutral-500 uppercase tracking-wider">الإجمالي</th>
+                                <th class="px-4 py-3 text-center text-xs font-medium text-neutral-500 uppercase tracking-wider">حذف</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-neutral-200">
+                            <tr class="invoice-row" style="height: 70px;">
+                                <td class="px-4 py-4 text-sm row-number align-middle">1</td>
+                                <td class="px-4 py-4 text-sm align-middle">
+                                    <select class="form-select product-select select2" name="products[]" required>
+                                        <option value="">-- اختر منتج --</option>
+                                        @foreach($products as $product)
+                                            <option value="{{ $product->id }}" data-price="{{ $product->price }}" {{ old('products.0') == $product->id ? 'selected' : ''}}>{{ $product->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </td>
+                                <td class="px-4 py-4 text-sm align-middle">
+                                    <input type="text" class="form-input price-input" name="prices[]" value="{{ old('prices.0', 0) }}" required>
+                                </td>
+                                <td class="px-4 py-4 text-sm align-middle">
+                                    <input type="number" class="form-input quantity-input" name="quantities[]" step="0.01" min="0" value="{{ old('quantities.0', 1) }}" required>
+                                </td>
+                                <td class="px-4 py-4 text-sm align-middle">
+                                    <select class="form-select unit-select" name="units[]" required>
+                                        <option value="قطعة" {{ old('units.0') == 'قطعة' ? 'selected' : ''}}>قطعة</option>
+                                        <option value="كرتونة" {{ old('units.0') == 'كرتونة' ? 'selected' : ''}}>كرتونة</option>
+                                        <option value="صفيحة" {{ old('units.0') == 'صفيحة' ? 'selected' : ''}}>صفيحة</option>
+                                    </select>
+                                </td>
+                                <td class="px-4 py-4 text-sm align-middle">
+                                    <input type="text" class="form-input total-input bg-neutral-100" name="totals[]" readonly>
+                                </td>
+                                <td class="px-4 py-4 text-center text-sm align-middle">
+                                    <button type="button" class="btn-icon-error remove-row" data-tooltip="حذف الصنف">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="text-center mt-4">
+                    <button type="button" id="add-row" class="btn-secondary-outline inline-flex items-center">
+                        <i class="fas fa-plus ml-2"></i>
+                        إضافة صنف جديد
+                    </button>
+                </div>
+            </div>
+
+            <!-- Totals -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8 mr-auto">
+                <div class="card p-6 bg-neutral-50 border border-neutral-200">
+                    <div class="flex justify-between items-center mb-3">
+                        <label class="form-label mb-0">إجمالي الفاتورة:</label>
+                        <input type="text" class="form-input w-1/2 text-right font-bold bg-neutral-100" name="subtotal" id="subtotal" readonly>
+                    </div>
+                    <div class="flex justify-between items-center mb-3">
+                        <label for="discount" class="form-label mb-0">الخصم:</label>
+                        <input type="number" class="form-input w-1/2 text-right" name="discount" id="discount" step="0.01" min="0" value="{{ old('discount', 0) }}" data-tooltip="الخصم على إجمالي الفاتورة">
+                    </div>
+                    <div class="flex justify-between items-center border-t border-neutral-200 pt-3">
+                        <label class="form-label mb-0 text-lg">الإجمالي النهائي:</label>
+                        <input type="text" class="form-input w-1/2 text-right font-bold text-lg bg-primary-50 text-primary-700 border-primary-200" name="total" id="total" readonly>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Save Button -->
+            <div class="text-center">
+                <button type="submit" class="btn-primary btn-lg px-8 py-3">
+                    <i class="fas fa-save ml-2"></i>
+                    حفظ الفاتورة
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Select2 CSS -->
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+
+@push('scripts')
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    let rowCounter = document.querySelectorAll('.invoice-row').length;
+
+    // Initialize Select2
+    $('.select2').select2({
+        placeholder: '-- اختر --',
+        allowClear: true,
+        width: '100%'
+    });
+
+    const customerSelect = document.getElementById('customer_id');
+    const previousBalanceInput = document.getElementById('previous_balance');
+
+    function updatePreviousBalance() {
+        const customerId = customerSelect.value;
+        previousBalanceInput.value = '0.00';
+        if (!customerId) return;
+        fetch(`/customer/${customerId}/balance`)
+            .then(res => res.json())
+            .then(data => previousBalanceInput.value = parseFloat(data.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+            .catch(err => console.error(err));
+    }
+
+    customerSelect.addEventListener('change', updatePreviousBalance);
+    updatePreviousBalance();
+
+    const invoiceForm = document.getElementById('invoiceForm');
+    invoiceForm.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && e.target.type !== 'submit') {
+            e.preventDefault();
+            const currentRow = e.target.closest('.invoice-row');
+            if (currentRow) addNewRowOnEnter(currentRow);
+        }
+    });
+
+    function calculateRowTotal(row) {
+        const price = parseFloat(row.querySelector('.price-input').value.replace(/,/g,'')) || 0;
+        const quantity = parseFloat(row.querySelector('.quantity-input').value) || 0;
+        row.querySelector('.total-input').value = (price * quantity).toLocaleString(undefined, { minimumFractionDigits:2, maximumFractionDigits:2 });
+        calculateGrandTotal();
+    }
+
+    function calculateGrandTotal() {
+        let subtotal = 0;
+        document.querySelectorAll('.total-input').forEach(input => subtotal += parseFloat(input.value.replace(/,/g,'')) || 0);
+        document.getElementById('subtotal').value = subtotal.toLocaleString(undefined, { minimumFractionDigits:2, maximumFractionDigits:2 });
+        const discount = parseFloat(document.getElementById('discount').value) || 0;
+        document.getElementById('total').value = (subtotal - discount).toLocaleString(undefined, { minimumFractionDigits:2, maximumFractionDigits:2 });
+    }
+
+    function addNewRowOnEnter(currentRow) {
+        const priceInput = currentRow.querySelector('.price-input');
+        const quantityInput = currentRow.querySelector('.quantity-input');
+        if (!priceInput.value || !quantityInput.value) {
+            priceInput.focus();
+            return;
+        }
+        calculateRowTotal(currentRow);
+        const newRow = currentRow.cloneNode(true);
+        rowCounter++;
+        newRow.querySelector('.row-number').textContent = rowCounter;
+        newRow.querySelectorAll('input').forEach(input => { if(!input.readOnly) input.value=''; });
+        newRow.querySelectorAll('select').forEach(select => select.selectedIndex=0);
+        const newProductSelect = newRow.querySelector('.product-select');
+        $(newProductSelect).val(null).trigger('change');
+        $(newProductSelect).select2({placeholder:'-- اختر منتج --',allowClear:true,width:'100%'});
+        document.querySelector('#invoice_items tbody').appendChild(newRow);
+        attachRowEvents(newRow);
+        newProductSelect.focus();
+    }
+
+    function attachRowEvents(row) {
+        const productSelect = row.querySelector('.product-select');
+        const priceInput = row.querySelector('.price-input');
+        const quantityInput = row.querySelector('.quantity-input');
+        const removeBtn = row.querySelector('.remove-row');
+
+        productSelect.addEventListener('change', function() {
+            const price = parseFloat(this.selectedOptions[0]?.dataset.price) || 0;
+            priceInput.value = price.toLocaleString(undefined, { minimumFractionDigits:2, maximumFractionDigits:2 });
+            calculateRowTotal(row);
+        });
+
+        priceInput.addEventListener('input', () => calculateRowTotal(row));
+        quantityInput.addEventListener('input', () => calculateRowTotal(row));
+
+        removeBtn?.addEventListener('click', () => {
+            if(document.querySelectorAll('.invoice-row').length>1){
+                row.remove();
+                updateRowNumbers();
+                calculateGrandTotal();
+            }
+        });
+    }
+
+    function updateRowNumbers() {
+        document.querySelectorAll('.row-number').forEach((cell,index)=>cell.textContent=index+1);
+        rowCounter = document.querySelectorAll('.invoice-row').length;
+    }
+
+    document.querySelectorAll('.invoice-row').forEach(row => attachRowEvents(row));
+
+    document.getElementById('add-row').addEventListener('click', function(){
+        const lastRow = document.querySelector('.invoice-row:last-child');
+        if(lastRow) addNewRowOnEnter(lastRow);
+    });
+
+    document.getElementById('discount').addEventListener('input', calculateGrandTotal);
+
+    calculateGrandTotal();
+});
+</script>
+@endpush
